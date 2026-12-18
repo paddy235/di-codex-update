@@ -1,13 +1,13 @@
 {
   "app": "di-codex",
   "version": "0.9.0",
-  "released": "2026-12-18 18:41:21",
+  "released": "2026-12-18 19:32:03",
   "notes": "# v0.9.0 — 自我更新升级\n\n程序内置了完整的「检查 → 下载 → 校验 → 替换 → 重启」链路，**不用再手动找新版、手动覆盖 exe**。\n\n## 一、三块分开升级\n\n更新拆成三个独立组件，各自有版本号、各自的包，只升级变了的那些：\n\n| 组件 | 内容 | 版本依据 |\n|---|---|---|\n| 程序本体 | `di-codex.exe` | 编译期版本号（语义化版本比较） |\n| 数据 | `data/seed.json` | **内容 SHA-256 前 12 位** |\n| 图标资源 | `assets/**` | 按目录分块，每块一个内容指纹 |\n\n为什么不用 `seed.json` 里的 `seed_version` 字段：它是给“结构变更”用的标记，实测出现过\n内容改了但版本号没动的情况。改成内容指纹后，数据一改就会被识别出来，数据库也随之重建。\n\n**用户数据不受影响**：`data/codex.db` 不在任何升级包里，替换前还会把同名文件备份到\n`_update_backup/<时间戳>/`，出问题可以手工回滚。\n\n## 二、图标资源按目录拆块\n\n原来整包 215 MB / 6082 个文件，每次更新哪怕只改了 3 张图也要整包重下。现在按子目录拆成\n19 块，单块超过 40 MB 再按文件名哈希平分成几块：\n\n```\ncbg/essence/part1..4   121 MB  → 拆成 4 块，最大 33 MB\ncbg/inventory           36 MB\nlegendgear              28 MB\nicons                   12 MB\ncbg/shizhuang          6.4 MB\ncbg/prop / pet / avatarbox / head / others / wingReforge\ngems2 / gems / classface / runes / setgear\n```\n\n清单里逐块给 `version`（内容指纹）和 `sha256`，本机在 `assets/VERSION` 里按块记账\n（一行一条 `块名 版本`）。结果就是**只下真正变了的那几块**，界面上逐块可勾选。\n\n实测：只 bump 了 `runes` 一块的版本，实际只下载了 633 KB。\n\n## 三、多镜像自动探测\n\n更新源不再是一个写死的地址，程序按顺序探测候选镜像，**第一个能取到合法清单的就用它**：\n\n1. `raw.githubusercontent.com`（GitHub 源站）\n2. `ghproxy.net`（GitHub 加速）\n3. `raw.gitmirror.com`（GitHub 镜像）\n4. `cdn.jsdelivr.net`（jsDelivr CDN）\n5. `gitee.com`（国内兜底）\n\n实测三个镜像里前两个不通（GitHub 报 12002 无法连接、加速镜像超时），程序自动降级到第三个\n并正常完成更新，界面「镜像探测」里能看到每个地址的成败与原因。\n\n也可以在 `update-config.json` 里写 `mirrors` 数组自定义顺序，或用 `manifest_url` 固定一个地址；\n环境变量 `DI_CODEX_UPDATE_URL`、启动参数 `--update-url=` 可临时覆盖。\n\n## 四、后台静默检查 + 亮点提示\n\n- 启动时**静默**探一次清单（只读 JSON，不下载），不打断正在看的东西\n- 有新版本时，左栏「检查更新」图标右上角出现一个**呼吸亮点**，右侧写「有新版本」\n- 点进去才弹窗，能看到三块各自的版本、每个资源块的体积与勾选\n- 没有新版时不打扰，入口显示「已是最新」\n\n## 五、升级完自动重启\n\nexe 在运行时锁着自己，所以流程是：\n\n1. 新 exe 落成 `di-codex.new.exe`\n2. 起一个隐藏的 PowerShell 脚本，等本进程退出后 `Move-Item` 替换（失败会弹提示让用户手动覆盖）\n3. 重新拉起，并带上 `--updated=1`（状态栏显示“已更新到 vX”），同时**剥掉** `--update`，避免重启后又弹一次窗\n\n实测整条链路：下载 exe 包 → SHA-256 校验 → 替换 → 新进程带 `--updated=1` 起来，一次通过。\n\n## 六、发布仓库只留最近两代\n\n更新资产放在**独立仓库**（`di-codex-update`）里，与代码仓库分开，避免几百 MB 的图标包\n压进代码历史。发布工具的 `--keep 2 --prune` 只保留最近两代**资源包**：\n\n- 文本类（`seed.json` 数据包、exe 包，都是几百 KB ~ 3.5 MB）**全量保留**，方便回滚到任意历史数据\n- 图片类资源包只留最近 2 代，更早的删掉\n- 每次发布还会往 `history/update-<版本>.json` 存一份历史清单\n\n## 自检参数\n\n```\n--update                            打开更新窗并立即检查\n--update-apply=1                    发现新版直接安装（无人值守/自检）\n--update-url=<url>                  临时覆盖清单地址\n--updated=1                         由更新程序重启拉起（状态栏提示）\n```\n\n调试用环境变量：`DI_CODEX_UPDATE_NO_RESTART=1` 只做替换不重启（自检时避免进程反复重启）。\n\n## 界面截图\n\n- `docs/v090-update.png`：更新窗（三块版本 + 资源块列表 + 镜像探测）\n- `docs/v090-update-badge.png`：后台自检发现新版后，左栏入口的呼吸亮点与「有新版本」\n\n## 已知限制\n\n- 只支持 `stored` / `deflate` 压缩的 zip（自己的发布包满足），不支持 zip64/加密/分卷\n- 不做断点续传：资源块已拆小（最大 33 MB），失败重来代价可接受\n- 更新用的是系统 `winhttp.dll`，走系统代理设置；如果系统设了不可用的代理会连不上（探测会如实报错）\n",
   "components": {
     "exe": {
       "version": "0.9.0",
       "url": "di-codex-0.9.0-exe.zip",
-      "sha256": "cee17aec04ba848a0361c70b581166c3e81cb20014ed33cd613405a877804ee6",
+      "sha256": "8927ac40fb14c388cdcc6f3d9483c2329b266676718e9042d9160604a024e9fb",
       "size": 3601049,
       "kind": "zip",
       "scheme": "semver",
@@ -27,70 +27,277 @@
     "cbg/avatarbox": {
       "version": "51a41646ffe2",
       "url": "assets-cbg_avatarbox-51a41646.zip",
-      "sha256": "85a21ec4bd2b330f6c9b91143b34c944203956f44b5713663b964f5182656814",
+      "sha256": "62a9d596c9d321871f2fb9a67c1821f7900e60a899ea342ac1edcc80ea396889",
       "size": 3255349,
       "kind": "zip",
       "scheme": "hash",
       "notes": "85 个文件"
     },
     "cbg/essence/part1": {
-      "version": "39442bfb58d8",
-      "url": "assets-cbg_essence_part1-39442bfb.zip",
-      "sha256": "7990a3d6364a31160dbb858baaf0470402ef1eb579ea23b9a5152cab5d6530e3",
-      "size": 35266440,
+      "version": "1782700a7616",
+      "url": "assets-cbg_essence_part1-1782700a.zip",
+      "sha256": "922dc2e11098f64b4a2a8ade2904e97fba1c2f9efac13f0bed8303dc5fd4f185",
+      "size": 6138092,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "402 个文件"
+      "notes": "86 个文件"
+    },
+    "cbg/essence/part10": {
+      "version": "0e9db53773ee",
+      "url": "assets-cbg_essence_part10-0e9db537.zip",
+      "sha256": "c1c78315c2a2f454c04175cdb67c024766470ddb30f2dee8f96b1ef214f1f2a4",
+      "size": 8286063,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "1 个文件"
+    },
+    "cbg/essence/part11": {
+      "version": "65b60cd6fff9",
+      "url": "assets-cbg_essence_part11-65b60cd6.zip",
+      "sha256": "863b54734cc53106ec43f82709aec224e26d4d86915e3313f517e3df53bcccd8",
+      "size": 6171735,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "93 个文件"
+    },
+    "cbg/essence/part12": {
+      "version": "8b1dbff75a2c",
+      "url": "assets-cbg_essence_part12-8b1dbff7.zip",
+      "sha256": "9e69c236fba4cedbd7c60fe7f6ef289acdaf803cb5d1168282621dcd8414e632",
+      "size": 6150529,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "96 个文件"
+    },
+    "cbg/essence/part13": {
+      "version": "721afc577bf7",
+      "url": "assets-cbg_essence_part13-721afc57.zip",
+      "sha256": "8231854cb0915f6e63c26ea2db418bb9c6daef9768d7df150ce9cec8d670d7a5",
+      "size": 6179117,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "97 个文件"
+    },
+    "cbg/essence/part14": {
+      "version": "f3649ecc52be",
+      "url": "assets-cbg_essence_part14-f3649ecc.zip",
+      "sha256": "0dbf96c365ffdde5d3e1ba95d099edeeabce0cd81edb183b50b14c95aaa1be18",
+      "size": 6143484,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "93 个文件"
+    },
+    "cbg/essence/part15": {
+      "version": "45104f01143c",
+      "url": "assets-cbg_essence_part15-45104f01.zip",
+      "sha256": "ae82ffdd432001b7aae209922e47ee6fb2c23da54f1ae3c161619a4f499ed972",
+      "size": 6133012,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "92 个文件"
+    },
+    "cbg/essence/part16": {
+      "version": "8f7fcae1e031",
+      "url": "assets-cbg_essence_part16-8f7fcae1.zip",
+      "sha256": "50e27357adf6ecdfce996abbdee44424cb8865b489ecccc0d0b89f6e7207ffdf",
+      "size": 6144963,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "95 个文件"
+    },
+    "cbg/essence/part17": {
+      "version": "26bf4ae12437",
+      "url": "assets-cbg_essence_part17-26bf4ae1.zip",
+      "sha256": "17c5b7544eb276c412006253338a6ad718e47e65d7dd9f2008f658a7e07e8ff7",
+      "size": 6125832,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "90 个文件"
+    },
+    "cbg/essence/part18": {
+      "version": "ef0f130bd432",
+      "url": "assets-cbg_essence_part18-ef0f130b.zip",
+      "sha256": "df117a3158311651aa8a15d97cc58199e95e76c141730622662a7b0cf1b70073",
+      "size": 6140702,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "92 个文件"
+    },
+    "cbg/essence/part19": {
+      "version": "1cac3ffb417d",
+      "url": "assets-cbg_essence_part19-1cac3ffb.zip",
+      "sha256": "38a5daddce25f300707460468e0a0c78c86d1964c6acd9393a84af37bf67dd7d",
+      "size": 6156218,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "91 个文件"
     },
     "cbg/essence/part2": {
-      "version": "d070a4ec8b92",
-      "url": "assets-cbg_essence_part2-d070a4ec.zip",
-      "sha256": "26a3631bf115528ef259686613594ce912e1f0b1b93b1eb80c0968dfcd6b2d96",
-      "size": 27494374,
+      "version": "62cd3d9793c8",
+      "url": "assets-cbg_essence_part2-62cd3d97.zip",
+      "sha256": "9f710569ca3434236ddd039196be74876ec4bc833bbd4f46a9c0a592d117bf92",
+      "size": 6146871,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "404 个文件"
+      "notes": "96 个文件"
+    },
+    "cbg/essence/part20": {
+      "version": "b13cee357643",
+      "url": "assets-cbg_essence_part20-b13cee35.zip",
+      "sha256": "62922bb8125f9b7b1f9eedaf800a03a6d99a3700f3601807e532772c339b8a68",
+      "size": 6142149,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "95 个文件"
+    },
+    "cbg/essence/part21": {
+      "version": "928272581b0e",
+      "url": "assets-cbg_essence_part21-92827258.zip",
+      "sha256": "a923c60357a9958db8a688d6f06824ad390ac15f471fb7b5b9f4f6c211f3cb9a",
+      "size": 5661045,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "83 个文件"
     },
     "cbg/essence/part3": {
-      "version": "6dfa98283a55",
-      "url": "assets-cbg_essence_part3-6dfa9828.zip",
-      "sha256": "b2492948bed025baba3670b3dfa85aef038950ae9d920dcb31feb12f7a477ae3",
-      "size": 34441348,
+      "version": "5300edae65d8",
+      "url": "assets-cbg_essence_part3-5300edae.zip",
+      "sha256": "c0c8aace0283a0ea3fabe9d911a068649d702d5affcbd69bd5eed3f896a49d11",
+      "size": 6179380,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "401 个文件"
+      "notes": "89 个文件"
     },
     "cbg/essence/part4": {
-      "version": "f5efe32c0513",
-      "url": "assets-cbg_essence_part4-f5efe32c.zip",
-      "sha256": "cd2376acfd82783e513690e3abcf92ac7658b9b4184ada17650fbc8de5d1c5ad",
-      "size": 29930955,
+      "version": "4abac9e0d944",
+      "url": "assets-cbg_essence_part4-4abac9e0.zip",
+      "sha256": "7dee1810e29b7611abb315a139f76e1e4a8756c1a9b6afeb14c9029c246fb18b",
+      "size": 2110419,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "454 个文件"
+      "notes": "30 个文件"
+    },
+    "cbg/essence/part5": {
+      "version": "035337a2ba7f",
+      "url": "assets-cbg_essence_part5-035337a2.zip",
+      "sha256": "dcd3c57da676eb1bedee2fa3ef8ff4a82cd57cfde6898f035a3f78947ab1f1b9",
+      "size": 8277144,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "1 个文件"
+    },
+    "cbg/essence/part6": {
+      "version": "cf357a8e1a50",
+      "url": "assets-cbg_essence_part6-cf357a8e.zip",
+      "sha256": "27c3cbbeadaf205213d97e0ac07c5d095373c61d2661c08b6e96d069cd7bebff",
+      "size": 6171238,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "94 个文件"
+    },
+    "cbg/essence/part7": {
+      "version": "3e358d367c86",
+      "url": "assets-cbg_essence_part7-3e358d36.zip",
+      "sha256": "7d6bdf26a80c428e56ad812bbc1be8b926fed8e87b2c6cd061f0c2a016e645cf",
+      "size": 6117218,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "89 个文件"
+    },
+    "cbg/essence/part8": {
+      "version": "c90d7f469eea",
+      "url": "assets-cbg_essence_part8-c90d7f46.zip",
+      "sha256": "c077bed853cf7062d613161fea207f4a2f23381f3723ded4920260f1d57842b1",
+      "size": 6061116,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "90 个文件"
+    },
+    "cbg/essence/part9": {
+      "version": "da1daf237f07",
+      "url": "assets-cbg_essence_part9-da1daf23.zip",
+      "sha256": "46a1404f6e04cd9b3c34192ec3a71253db549505a2f67726ca7f003289dad41a",
+      "size": 4497164,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "68 个文件"
     },
     "cbg/head": {
       "version": "1fd5c5c6fb84",
       "url": "assets-cbg_head-1fd5c5c6.zip",
-      "sha256": "98ac34f21b70e2ffd5fc4c45df9d061579e211596b570a8d2c3a2bb529722ef9",
+      "sha256": "c33120330b72bb2ea9a7556140794f1ded5acedaa1aa030af2f49b189f8014e5",
       "size": 127543,
       "kind": "zip",
       "scheme": "hash",
       "notes": "2 个文件"
     },
-    "cbg/inventory": {
-      "version": "9b913a7c9d12",
-      "url": "assets-cbg_inventory-9b913a7c.zip",
-      "sha256": "8e4b1d5205231d90c83ffd96a99968b426bf356af323ebf28ff9e70cd4e383f4",
-      "size": 37378643,
+    "cbg/inventory/part1": {
+      "version": "939db275fd33",
+      "url": "assets-cbg_inventory_part1-939db275.zip",
+      "sha256": "e60065a59cc9b2813293abeab9f31f68f0a3df3bd58dcc570d7c85a18f31aa8a",
+      "size": 6150482,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "1055 个文件"
+      "notes": "179 个文件"
+    },
+    "cbg/inventory/part2": {
+      "version": "b7df33661bca",
+      "url": "assets-cbg_inventory_part2-b7df3366.zip",
+      "sha256": "bcfa5ecae2a97943fe2e2867440b083d19bb18948219c26d386a8c2d00b63a21",
+      "size": 6136539,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "166 个文件"
+    },
+    "cbg/inventory/part3": {
+      "version": "7ff8c816eec4",
+      "url": "assets-cbg_inventory_part3-7ff8c816.zip",
+      "sha256": "cbc3d186cdf6419c875969f72cfe574b280c2047a97433708c80b1f8ea5c6f6a",
+      "size": 6149849,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "168 个文件"
+    },
+    "cbg/inventory/part4": {
+      "version": "da5e3c5f9972",
+      "url": "assets-cbg_inventory_part4-da5e3c5f.zip",
+      "sha256": "f1567e528c589986192528c00f3059488206e4d496bb2da150f64665c72e82c2",
+      "size": 6131082,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "164 个文件"
+    },
+    "cbg/inventory/part5": {
+      "version": "f4f8ddc4a1b3",
+      "url": "assets-cbg_inventory_part5-f4f8ddc4.zip",
+      "sha256": "e8797cc884695fea72af61b3a8a7b74a43fc7948415e4cfce7fb30ae87de4270",
+      "size": 6212692,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "186 个文件"
+    },
+    "cbg/inventory/part6": {
+      "version": "7808bd5e18ef",
+      "url": "assets-cbg_inventory_part6-7808bd5e.zip",
+      "sha256": "9d666c0e0d8201f0840ad295bad507e6fa38da27635f81358ae3f0e856381137",
+      "size": 6171807,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "176 个文件"
+    },
+    "cbg/inventory/part7": {
+      "version": "adaf30013434",
+      "url": "assets-cbg_inventory_part7-adaf3001.zip",
+      "sha256": "0f457879930c5a4422f75b42e836fe1f43780cd1710a88998749bb578a130d8a",
+      "size": 426324,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "16 个文件"
     },
     "cbg/others": {
       "version": "c0021679bcd8",
       "url": "assets-cbg_others-c0021679.zip",
-      "sha256": "37c261eb1f87cae486344f7e4bb9ca5c59f415d5ae546f06d7cff53190148fe2",
+      "sha256": "65d0061d44631e7f7834de41ded50c8f02322873581d34012caf404689d220db",
       "size": 254589,
       "kind": "zip",
       "scheme": "hash",
@@ -99,7 +306,7 @@
     "cbg/pet": {
       "version": "c2265ef10111",
       "url": "assets-cbg_pet-c2265ef1.zip",
-      "sha256": "3571e6dc8b614c60a4e3e26469c19dc6cf90de1ffc73184c75fb0bdb17635cd7",
+      "sha256": "b8d59c6264a0b19f1b88dd0749cf30c09394ea3c08633f7da4c67681ac27c9df",
       "size": 1358384,
       "kind": "zip",
       "scheme": "hash",
@@ -108,25 +315,34 @@
     "cbg/prop": {
       "version": "113ebc3087ba",
       "url": "assets-cbg_prop-113ebc30.zip",
-      "sha256": "bc1b1703215d1aefc7e4a84bbeefa2aef06789cd026c97d0b4dbf184cd5f36aa",
+      "sha256": "d8b23d7618c8890d0875d8e2464f375ddb10b36ffae86545de66b63f1a63d571",
       "size": 2673631,
       "kind": "zip",
       "scheme": "hash",
       "notes": "173 个文件"
     },
-    "cbg/shizhuang": {
-      "version": "8549fc57e7b5",
-      "url": "assets-cbg_shizhuang-8549fc57.zip",
-      "sha256": "f64f3e1242e79914a6a464eeb62545e198e3263543ed25a760d2074c4b6eed0c",
-      "size": 6703487,
+    "cbg/shizhuang/part1": {
+      "version": "f059f5d50e2e",
+      "url": "assets-cbg_shizhuang_part1-f059f5d5.zip",
+      "sha256": "e95da66f0ef06619744cb41d56ee420ffc9b8feb82ad59ade17420cbb9f46f67",
+      "size": 5821722,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "127 个文件"
+      "notes": "111 个文件"
+    },
+    "cbg/shizhuang/part2": {
+      "version": "607c804a97f7",
+      "url": "assets-cbg_shizhuang_part2-607c804a.zip",
+      "sha256": "b51993a646aef43113db5787ff7ce018103367077ceb01f62ce35af22ecf5c64",
+      "size": 881787,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "16 个文件"
     },
     "cbg/wingReforge": {
       "version": "e37a162c0cfd",
       "url": "assets-cbg_wingReforge-e37a162c.zip",
-      "sha256": "921adf03874c298809dc468b2f81471366aed9d93256ac8acea906b0eb9cc3e6",
+      "sha256": "d27af31b11fe22cafac6f2913a4e35bac59c5f7b05cfe59fe3a7dd21751ddf3d",
       "size": 75614,
       "kind": "zip",
       "scheme": "hash",
@@ -159,23 +375,68 @@
       "scheme": "hash",
       "notes": "100 个文件"
     },
-    "icons": {
-      "version": "a2cc6c5ba86a",
-      "url": "assets-icons-a2cc6c5b.zip",
-      "sha256": "8277686081401d8ef67aa0bf533a873b7b31f45009175117cf0e2eedbddc6db1",
-      "size": 12542598,
+    "icons/part1": {
+      "version": "1da6f76909ae",
+      "url": "assets-icons_part1-1da6f769.zip",
+      "sha256": "a8333332e3a1b32d29d9ee8025e639b57a3da876a72ce88bb95f4a0ae0f46bb7",
+      "size": 6293762,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "575 个文件"
+      "notes": "285 个文件"
     },
-    "legendgear": {
-      "version": "096efad2ae10",
-      "url": "assets-legendgear-096efad2.zip",
-      "sha256": "fb73d61957a9bb359c08020627db79d1039901635e60565077432c910f01beeb",
-      "size": 29110815,
+    "icons/part2": {
+      "version": "245455037a61",
+      "url": "assets-icons_part2-24545503.zip",
+      "sha256": "a2e9e9e4ab8ad704f13ea653c1929c153e59ac4ba4de978240186f40721ef2db",
+      "size": 6248858,
       "kind": "zip",
       "scheme": "hash",
-      "notes": "1942 个文件"
+      "notes": "290 个文件"
+    },
+    "legendgear/part1": {
+      "version": "5f1dd1f4064e",
+      "url": "assets-legendgear_part1-5f1dd1f4.zip",
+      "sha256": "3c39e08064cc5f3a418d651a8e59812d8b60a263f01b0d7d83cc1ca7885e8834",
+      "size": 6352563,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "430 个文件"
+    },
+    "legendgear/part2": {
+      "version": "6dc9f8589bb0",
+      "url": "assets-legendgear_part2-6dc9f858.zip",
+      "sha256": "64ee9bf1f6a4f0da7e9124cf64edd2bb14264ab565e368f2067517120e05e28c",
+      "size": 5512032,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "358 个文件"
+    },
+    "legendgear/part3": {
+      "version": "3f0a9fdb0acd",
+      "url": "assets-legendgear_part3-3f0a9fdb.zip",
+      "sha256": "9323d691ce169861c599eac5bfdec843f2acab0bc9682167c7eb9e18c01b7eb7",
+      "size": 6360588,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "432 个文件"
+    },
+    "legendgear/part4": {
+      "version": "6aff07000c8d",
+      "url": "assets-legendgear_part4-6aff0700.zip",
+      "sha256": "3a1ca40573b4ce8b5b44f36b4a9032b73097aafc2d3bee99d9e1cab5f3bef28b",
+      "size": 6344933,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "425 个文件"
+    },
+    "legendgear/part5": {
+      "version": "e858726c611d",
+      "url": "assets-legendgear_part5-e858726c.zip",
+      "sha256": "f73e55df3123255b29720f3c37f4f32a15e9c5fb86e72074a2261379b53d1a59",
+      "size": 4540787,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "297 个文件"
     },
     "runes": {
       "version": "a0bd9c5834e6",
