@@ -1,21 +1,21 @@
 {
   "app": "di-codex",
-  "version": "0.9.0",
-  "released": "2026-12-18 20:35:37",
-  "notes": "# v0.9.0 — 自我更新升级\n\n程序内置了完整的「检查 → 下载 → 校验 → 替换 → 重启」链路，**不用再手动找新版、手动覆盖 exe**。\n\n## 一、三块分开升级\n\n更新拆成三个独立组件，各自有版本号、各自的包，只升级变了的那些：\n\n| 组件 | 内容 | 版本依据 |\n|---|---|---|\n| 程序本体 | `di-codex.exe` | 编译期版本号（语义化版本比较） |\n| 数据 | `data/seed.json` | **内容 SHA-256 前 12 位** |\n| 图标资源 | `assets/**` | 按目录分块，每块一个内容指纹 |\n\n为什么不用 `seed.json` 里的 `seed_version` 字段：它是给“结构变更”用的标记，实测出现过\n内容改了但版本号没动的情况。改成内容指纹后，数据一改就会被识别出来，数据库也随之重建。\n\n**用户数据不受影响**：`data/codex.db` 不在任何升级包里，替换前还会把同名文件备份到\n`_update_backup/<时间戳>/`，出问题可以手工回滚。\n\n## 二、图标资源按目录拆块（单块上限 6 MB）\n\n原来整包 215 MB / 6082 个文件，每次更新哪怕只改了 3 张图也要整包重下。现在按子目录拆块，\n单块超过 **6 MB** 时用**贪心装箱**（按名字哈希排序后依次塞，超限就开新桶）继续切分。\n\n为什么是 6 MB 而不是更大：**Gitee 的 raw 对超过约 10 MB 的单文件强制要求登录**\n（返回 `large file require login for access`），匿名取不到。要让 Gitee 能当主源，\n每个包必须落在 10 MB 以内，6 MB 留了余量。\n\n最终切成 **48 块，最大 7.9 MB**：\n\n```\ncbg/essence/part1..21   155.7 MB\ncbg/inventory/part1..7   36.2 MB\nlegendgear/part1..5      28.2 MB\nicons/part1..2           12.0 MB\ncbg/shizhuang/part1..2    6.8 MB\ncbg/prop / pet / avatarbox / head / others / wingReforge\ngems2 / gems / classface / runes / setgear\n```\n\n清单里逐块给 `version`（内容指纹）和 `sha256`，本机在 `assets/VERSION` 里按块记账\n（一行一条 `块名 版本`）。结果就是**只下真正变了的那几块**，界面上逐块可勾选。\n\n实测：只 bump 了 `runes` 一块的版本，实际只下载了 633 KB。\n\n## 三、多镜像自动探测\n\n更新源不再是一个写死的地址，程序按顺序探测候选镜像，**第一个能取到合法清单的就用它**。\n顺序是「国内优先，GitHub 兜底」：\n\n1. `gitee.com`（**主源**，国内直连，和代码仓库同一套账号）\n2. `cdn.jsdelivr.net`（GitHub CDN 镜像）\n3. `raw.gitmirror.com`（GitHub 镜像）\n4. `ghproxy.net`（GitHub 加速）\n5. `raw.githubusercontent.com`（**源站兜底**，国内经常不通）\n\n实测：三个镜像里前两个不通时（GitHub 报 12002 无法连接、加速镜像超时），程序自动降级\n到可用那个并正常完成更新；换成默认配置时 Gitee 主源一次命中。界面「镜像探测」里能看到\n每个地址的成败与原因。\n\n更新资产放在**独立仓库** [`di-codex-update`](https://gitee.com/paddy235/di-codex-update)，\n与代码仓库分开，避免 215 MB 的资源包压进代码历史。\n\n也可以在 `update-config.json` 里写 `mirrors` 数组自定义顺序，或用 `manifest_url` 固定一个地址；\n环境变量 `DI_CODEX_UPDATE_URL`、启动参数 `--update-url=` 可临时覆盖。\n\n## 四、后台静默检查 + 亮点提示\n\n- 启动时**静默**探一次清单（只读 JSON，不下载），不打断正在看的东西\n- 有新版本时，左栏「检查更新」图标右上角出现一个**呼吸亮点**，右侧写「有新版本」\n- 点进去才弹窗，能看到三块各自的版本、每个资源块的体积与勾选\n- 没有新版时不打扰，入口显示「已是最新」\n\n## 五、升级完自动重启\n\nexe 在运行时锁着自己，所以流程是：\n\n1. 新 exe 落成 `di-codex.new.exe`\n2. 起一个隐藏的 PowerShell 脚本，等本进程退出后 `Move-Item` 替换（失败会弹提示让用户手动覆盖）\n3. 重新拉起，并带上 `--updated=1`（状态栏显示“已更新到 vX”），同时**剥掉** `--update`，避免重启后又弹一次窗\n\n实测整条链路：下载 exe 包 → SHA-256 校验 → 替换 → 新进程带 `--updated=1` 起来，一次通过。\n\n## 六、发布仓库只留最近两代\n\n发布工具的 `--keep 2 --prune` 只保留最近两代**资源包**：\n\n- 文本类（`seed.json` 数据包、exe 包，都是几百 KB ~ 3.5 MB）**全量保留**，方便回滚到任意历史数据\n- 图片类资源包只留最近 2 代，更早的删掉\n- 每次发布还会往 `history/update-<版本>.json` 存一份历史清单\n\n## 自检参数\n\n```\n--update                            打开更新窗并立即检查\n--update-apply=1                    发现新版直接安装（无人值守/自检）\n--update-url=<url>                  临时覆盖清单地址\n--updated=1                         由更新程序重启拉起（状态栏提示）\n```\n\n调试用环境变量：`DI_CODEX_UPDATE_NO_RESTART=1` 只做替换不重启（自检时避免进程反复重启）。\n\n注意 `--update-apply=1` **独立生效**（不需要同时给 `--update`）：它会让程序自己打开更新窗、\n检查并按计划安装，适合无人值守验证。\n\n## 实测记录（本机，真实 Gitee 源）\n\n| 场景 | 结果 |\n|---|---|\n| 仅 bump `runes` 一块 | 只下载 633 KB（整包 215 MB），重启后复查“已是最新” |\n| data 旧 + assets 全缺 | data + 48 块全部装上，assets 6082 文件 / 251.2 MB，重启后复查通过 |\n| 前两个镜像不通 | 自动降级到第三个可用镜像完成检查 |\n| 默认配置（无参数） | Gitee 主源一次命中 |\n| exe 包升级 | 下载 → 校验 → `di-codex.new.exe` → 隐藏脚本替换 → 新进程带 `--updated=1` 起来 |\n\n## 界面截图\n\n- `docs/v090-update.png`：更新窗（三块版本 + 资源块列表 + 镜像探测）\n- `docs/v090-update-badge.png`：后台自检发现新版后，左栏入口的呼吸亮点与「有新版本」\n\n## 已知限制\n\n- 只支持 `stored` / `deflate` 压缩的 zip（自己的发布包满足），不支持 zip64/加密/分卷\n- 不做断点续传：资源块已拆小（最大 33 MB），失败重来代价可接受\n- 更新用的是系统 `winhttp.dll`，走系统代理设置；如果系统设了不可用的代理会连不上（探测会如实报错）\n",
+  "version": "0.10.0",
+  "released": "2026-12-23 12:02:47",
+  "notes": "见 CHANGELOG",
   "components": {
     "exe": {
-      "version": "0.9.0",
-      "url": "di-codex-0.9.0-exe.zip",
-      "sha256": "9e722f711e0ec2dc270eefed6b1e9476e421f03273d5a72d4fb0e2a35dc51258",
-      "size": 3604759,
+      "version": "0.10.0",
+      "url": "di-codex-0.10.0-exe.zip",
+      "sha256": "5e852621b0d52b4916e5908868d26ea81540c64a4f886b1dd1e7590c31e31308",
+      "size": 3767482,
       "kind": "zip",
       "scheme": "semver",
       "notes": "程序本体（需重启）"
     },
     "data": {
       "version": "9ba27705afc8",
-      "url": "di-codex-0.9.0-data-9ba27705afc8.zip",
+      "url": "di-codex-0.10.0-data-9ba27705afc8.zip",
       "sha256": "48a2a285b0fc8433481569f79e6b07b3bbf79d76217e3dd2ae6d6db653aad079",
       "size": 169764,
       "kind": "zip",
@@ -375,24 +375,6 @@
       "scheme": "hash",
       "notes": "100 个文件"
     },
-    "icons/part1": {
-      "version": "1da6f76909ae",
-      "url": "assets-icons_part1-1da6f769.zip",
-      "sha256": "a8333332e3a1b32d29d9ee8025e639b57a3da876a72ce88bb95f4a0ae0f46bb7",
-      "size": 6293762,
-      "kind": "zip",
-      "scheme": "hash",
-      "notes": "285 个文件"
-    },
-    "icons/part2": {
-      "version": "245455037a61",
-      "url": "assets-icons_part2-24545503.zip",
-      "sha256": "a2e9e9e4ab8ad704f13ea653c1929c153e59ac4ba4de978240186f40721ef2db",
-      "size": 6248858,
-      "kind": "zip",
-      "scheme": "hash",
-      "notes": "290 个文件"
-    },
     "legendgear/part1": {
       "version": "5f1dd1f4064e",
       "url": "assets-legendgear_part1-5f1dd1f4.zip",
@@ -455,6 +437,15 @@
       "kind": "zip",
       "scheme": "hash",
       "notes": "145 个文件"
+    },
+    "sponsor": {
+      "version": "fc8d1c32658f",
+      "url": "assets-sponsor-fc8d1c32.zip",
+      "sha256": "5c164a7bed63dc3cb7389ad579514d6610cb7fb0dee1f3643965d0a539ffaf0c",
+      "size": 195632,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "2 个文件"
     }
   }
 }
