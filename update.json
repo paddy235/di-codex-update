@@ -1,21 +1,21 @@
 {
   "app": "di-codex",
-  "version": "0.10.3",
-  "released": "2026-12-24 11:45:37",
+  "version": "0.10.4",
+  "released": "2026-12-24 12:24:07",
   "notes": "",
   "components": {
     "exe": {
-      "version": "0.10.3",
-      "url": "di-codex-0.10.3-exe.zip",
-      "sha256": "a51271c7cc67546e5543922e221ce3fdfcb4216124d69f28ba05a2f4b2e8acc9",
-      "size": 3767972,
+      "version": "0.10.4",
+      "url": "di-codex-0.10.4-exe.zip",
+      "sha256": "8c50815ef3c49aff45ec3f665343e533d4cf25579facd7759e1f79ff4cce489c",
+      "size": 3769931,
       "kind": "zip",
       "scheme": "semver",
       "notes": "程序本体（需重启）"
     },
     "data": {
       "version": "9ba27705afc8",
-      "url": "di-codex-0.10.3-data-9ba27705afc8.zip",
+      "url": "di-codex-0.10.4-data-9ba27705afc8.zip",
       "sha256": "48a2a285b0fc8433481569f79e6b07b3bbf79d76217e3dd2ae6d6db653aad079",
       "size": 169764,
       "kind": "zip",
