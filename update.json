@@ -1,21 +1,21 @@
 {
   "app": "di-codex",
-  "version": "0.10.2",
-  "released": "2026-12-24 08:18:49",
+  "version": "0.10.3",
+  "released": "2026-12-24 11:26:35",
   "notes": "",
   "components": {
     "exe": {
-      "version": "0.10.2",
-      "url": "di-codex-0.10.2-exe.zip",
-      "sha256": "f6fbe5f81a1064d4afe1ac951f07cc56c9bfece8e62515c5dac8eff29f5ba65d",
-      "size": 3768511,
+      "version": "0.10.3",
+      "url": "di-codex-0.10.3-exe.zip",
+      "sha256": "6f0a4bba6eca02722a2b88b9dfb75d9103403353cae35ef5919916a231f949b8",
+      "size": 3767611,
       "kind": "zip",
       "scheme": "semver",
       "notes": "程序本体（需重启）"
     },
     "data": {
       "version": "9ba27705afc8",
-      "url": "di-codex-0.10.2-data-9ba27705afc8.zip",
+      "url": "di-codex-0.10.3-data-9ba27705afc8.zip",
       "sha256": "48a2a285b0fc8433481569f79e6b07b3bbf79d76217e3dd2ae6d6db653aad079",
       "size": 169764,
       "kind": "zip",
@@ -362,6 +362,15 @@
       "url": "assets-gearfallback-54698e6f.zip",
       "sha256": "2bd638f4a627743fdb5183c746a0b9b48b8121496f2a0f32cdfc141af3892086",
       "size": 117253,
+      "kind": "zip",
+      "scheme": "hash",
+      "notes": "9 个文件"
+    },
+    "gearfallback/gearfallback": {
+      "version": "519e88ae3b35",
+      "url": "assets-gearfallback_gearfallback-519e88ae.zip",
+      "sha256": "ff3233b4f5685301c3ebb854778e3dc58b9a529e58896a44f8fe5c759df8d0bc",
+      "size": 117487,
       "kind": "zip",
       "scheme": "hash",
       "notes": "9 个文件"
