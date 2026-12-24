@@ -1,14 +1,14 @@
 {
   "app": "di-codex",
   "version": "0.10.3",
-  "released": "2026-12-24 11:26:35",
+  "released": "2026-12-24 11:45:37",
   "notes": "",
   "components": {
     "exe": {
       "version": "0.10.3",
       "url": "di-codex-0.10.3-exe.zip",
-      "sha256": "6f0a4bba6eca02722a2b88b9dfb75d9103403353cae35ef5919916a231f949b8",
-      "size": 3767611,
+      "sha256": "a51271c7cc67546e5543922e221ce3fdfcb4216124d69f28ba05a2f4b2e8acc9",
+      "size": 3767972,
       "kind": "zip",
       "scheme": "semver",
       "notes": "程序本体（需重启）"
