@@ -1,23 +1,23 @@
 {
   "app": "di-codex",
-  "version": "0.10.8",
-  "released": "2026-12-25 08:38:48",
+  "version": "0.10.9",
+  "released": "2026-12-25 13:35:55",
   "notes": "",
   "components": {
     "exe": {
-      "version": "0.10.8",
-      "url": "di-codex-0.10.8-exe.zip",
-      "sha256": "3b3205c714400725a9a4d6d12a068ff3f2d12870dbe99079c8328386704a07c6",
-      "size": 3776960,
+      "version": "0.10.9",
+      "url": "di-codex-0.10.9-exe.zip",
+      "sha256": "8a1987d101f329ad468161d6257ee26792530a8d68d7cef56926d351371ebb07",
+      "size": 3790037,
       "kind": "zip",
       "scheme": "semver",
       "notes": "程序本体（需重启）"
     },
     "data": {
-      "version": "v986b9bc427a",
-      "url": "di-codex-0.10.8-data-v986b9bc427a.zip",
-      "sha256": "615fa0e95e40a8d98bf1565ae8d1a7b863c4023ffc87da3164c63b1bc8b3cba2",
-      "size": 200923,
+      "version": "v7967a4f8252",
+      "url": "di-codex-0.10.9-data-v7967a4f8252.zip",
+      "sha256": "1f43ec095dd0cc660fd0529ce30301a94ba8a3ae1e2c78a1a1ca23eb2529b2c4",
+      "size": 202194,
       "kind": "zip",
       "scheme": "hash",
       "notes": "图鉴数据（纯文本，全部历史都保留在更新仓库里）"
